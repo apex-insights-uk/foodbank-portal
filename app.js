@@ -198,23 +198,23 @@ function seed() {
 
 /* ---------- actions ---------- */
 
-function toast(msg, quote) {
+function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = esc(msg) + (quote ? `<q>${esc(quote)}</q>` : '');
+  el.textContent = msg;
   $('#toasts').appendChild(el);
-  setTimeout(() => el.remove(), quote ? 7000 : 4000);
+  setTimeout(() => el.remove(), 3500);
 }
 
 function sendText(r, body, withLink) {
   if (r.mobile === 'No mobile') {
-    toast('No mobile number, so no text was sent. Tell them on the call.');
+    toast('No mobile, so no text sent');
   } else if (r.onPhone) {
     S.phone.messages.push({ id: uid(), body, link: withLink ? r.id : null, at: Date.now(), fresh: true });
     S.phone.unread += 1;
-    toast(`Text sent to ${r.mobile}. See the phone.`);
+    toast('Text sent');
   } else {
-    toast(`Text to ${r.mobile} (demo, not really sent):`, body);
+    toast(`Text sent to ${r.mobile}`);
   }
 }
 const linkText = (r) => `Hi, please fill in this short form so we can make up your parcel: ${linkUrl(r)} The link works once. ${NO_REPLY}`;
@@ -280,7 +280,7 @@ function submitPack(form) {
   if (mode === 'phone' && normPostcode(a.postcode) !== normPostcode(r.postcode)) {
     r.status = 'check';
     r.fresh = true;
-    toast(`Form from ${r.code} sent to staff, not the warehouse. The postcode doesn't match.`);
+    toast('Postcode mismatch: sent to staff to check');
   } else {
     book(r);
   }
@@ -345,85 +345,90 @@ const route = () => (location.hash.replace('#', '') || 'dashboard');
 
 function loginView() {
   return `<div class="login"><form class="login-box" data-form="login">
-    <img src="logo.svg" alt="" width="56" height="56" class="login-logo">
-    <h1>Referral portal</h1>
-    <p class="sub">Sign in with your work account.</p>
-    <div class="field"><label for="email">Email</label><input type="email" id="email" name="email" value="jo@example.org" autocomplete="off"></div>
+    <img src="logo.svg" alt="" width="44" height="44" class="login-logo">
+    <h1>Sign in</h1>
+    <p class="sub">Referral portal</p>
+    <div class="field"><label for="email">Work email</label><input type="email" id="email" name="email" value="jo@example.org" autocomplete="off"></div>
     <div class="field"><label for="pw">Password</label><input type="password" id="pw" name="pw" value="demo-password" autocomplete="off"></div>
     <button class="btn" type="submit">Sign in</button>
-    <p class="login-note">Demo: just press Sign in. A real portal would add a second step, such as a code from an app.</p>
+    <p class="login-note">Demo: just press Sign in.</p>
   </form></div>`;
 }
 
-function needsAction() {
-  return S.records.filter((r) => r.status === 'noreply' || r.status === 'check' || closedBooking(r)).length;
-}
 const closedBooking = (r) => r.status === 'booked' && r.session && r.session.ts > Date.now() && isClosed(r.session.centreId, r.session.date);
 
 function shell(inner) {
   const now = route();
-  const link = (id, label, count) => `<a href="#${id}" ${now === id ? 'aria-current="page"' : ''}>${label}${count ? `<span class="count">${count}</span>` : ''}</a>`;
+  const link = (id, label) => `<a href="#${id}" ${now === id ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<div class="app">
-    <nav class="side" aria-label="Portal">
-      <div class="brand"><img src="logo.svg" alt="" width="36" height="36"><span>Referral portal<small>Demo foodbank</small></span></div>
-      <div class="nav">
-        ${link('dashboard', 'Dashboard', needsAction())}
-        ${link('new', 'New referral')}
-        ${link('search', 'Search')}
-        ${link('centres', 'Centres')}
-        ${link('items', 'Items report')}
-        ${link('warehouse', 'Warehouse emails')}
-      </div>
-      <p class="who">Signed in as ${esc(S.user)}<br><button type="button" class="link-btn" data-action="logout">Sign out</button></p>
-    </nav>
+    <header class="top">
+      <div class="brand"><img src="logo.svg" alt="" width="28" height="28"><span>Referral portal</span></div>
+      <nav class="nav" aria-label="Portal">
+        ${link('dashboard', 'Dashboard')}${link('new', 'New referral')}${link('search', 'Search')}${link('centres', 'Centres')}${link('items', 'Items')}${link('warehouse', 'Warehouse')}
+      </nav>
+      <div class="who"><span>${esc(S.user)}</span><button type="button" class="link-btn" data-action="logout">Sign out</button></div>
+    </header>
     <main class="main">${inner}</main>
   </div>`;
 }
 
-function ticket(r) {
-  const title = r.name ? esc(r.name) : '<span class="muted-name">No name yet</span>';
-  const tags = r.delivery ? ' <span class="tag tag-delivery">Delivery</span>' : '';
-  let body = '';
-  let actions = '';
+/* One short line and an optional flag for each person. */
+function summary(r) {
+  const short = (s) => `${fmtDay(fromIso(s.date))}, ${centre(s.centreId).name}`;
+  if (r.status === 'waiting') return { sub: `Link sent ${ago(r.sentAt)}${r.nudged ? ', reminded' : ''}` };
+  if (r.status === 'check') return { sub: r.session ? short(r.session) : 'Delivery', flag: 'Check postcode' };
+  if (r.status === 'noreply') return { sub: `Link sent ${ago(r.sentAt)}`, flag: 'Call' };
+  if (r.delivery) return { sub: 'Delivery' };
+  const past = r.session.ts < Date.now();
+  if (closedBooking(r)) return { sub: short(r.session), flag: 'Centre closed' };
+  if (past && r.collected === false) return { sub: short(r.session), flag: 'Not collected' };
+  return { sub: short(r.session) + (past ? ', collected' : '') };
+}
+
+function row(r) {
+  const s = summary(r);
+  return `<button type="button" class="row${r.fresh ? ' is-new' : ''}" data-action="open" data-id="${r.id}">
+    <span class="row-main"><span class="row-name">${esc(r.name || r.code)}</span><span class="row-sub">${esc(s.sub)}</span></span>
+    <span class="row-side">${s.flag ? `<span class="flag">${s.flag}</span>` : ''}${r.name ? `<span class="row-code">${esc(r.code)}</span>` : ''}</span>
+  </button>`;
+}
+
+function detail(r) {
   const btn = (action, label, kind = 'btn-quiet') => `<button type="button" class="btn btn-small ${kind}" data-action="${action}" data-id="${r.id}">${label}</button>`;
+  const facts = [
+    ['Voucher', r.code], ['Mobile', r.mobile], ['Postcode', r.postcode],
+    r.delivery ? ['Delivery', r.address] : ['Collection', r.session ? sessionLabel(r.session) : 'Not booked yet'],
+    ['Filled in by', r.filledBy || 'Not yet'], ['Link sent', ago(r.sentAt) + (r.nudged ? ', reminder sent' : '')],
+  ];
+  let note = '';
+  let actions = '';
   if (r.status === 'waiting') {
-    body = `<p class="ticket-when">Link sent ${ago(r.sentAt)}${r.nudged ? '. Reminder sent' : ''}.</p>`;
-    actions = btn('fill', 'Fill in for them') + btn('time', r.nudged ? 'Demo: 48 hours pass' : 'Demo: 24 hours pass', 'btn-demo');
+    actions = btn('fill', 'Fill in for them', '') + btn('time', r.nudged ? 'Demo: 48 hours pass' : 'Demo: 24 hours pass', 'btn-demo');
   } else if (r.status === 'check') {
-    body = `<p class="ticket-when">${r.session ? esc(sessionLabel(r.session)) : 'Delivery'}</p>
-      <p class="ticket-flag">Postcode on the form (${esc(r.answers.postcode)}) doesn't match the referral (${esc(r.postcode)}). Check before it goes to the warehouse.</p>`;
-    actions = btn('approve', 'Checked, send to warehouse', '') + btn('view', 'View form');
+    note = `The postcode on the form (${esc(r.answers.postcode)}) doesn't match the referral (${esc(r.postcode)}). It hasn't gone to the warehouse yet.`;
+    actions = btn('approve', 'Checked, send to warehouse', '');
   } else if (r.status === 'noreply') {
-    body = `<p class="ticket-when">Link sent ${ago(r.sentAt)}. Reminder sent. No form back, so give them a call.</p>`;
+    note = 'No form after 48 hours, so no more texts go out. Give them a call.';
     actions = btn('fill', 'Fill in for them', '') + btn('resend', 'Send link again');
-  } else if (r.delivery) {
-    body = `<p class="ticket-when">Delivery to ${esc(r.address)}</p><p class="ticket-ok">Call to arrange a time.</p>`;
-    actions = btn('view', 'View form');
-  } else {
+  } else if (!r.delivery) {
     const past = r.session.ts < Date.now();
     const closed = closedBooking(r);
-    body = `<p class="ticket-when">${esc(sessionLabel(r.session))}</p>`;
     if (closed) {
-      body += `<p class="ticket-flag">This centre is closed that day (${esc(closed.reason.toLowerCase())}). Rebook them.</p>`;
-      actions = btn('rebook', 'Rebook', '') + btn('view', 'View form');
+      note = `${esc(centre(r.session.centreId).name)} is closed that day (${esc(closed.reason.toLowerCase())}). Rebook them.`;
+      actions = btn('rebook', 'Rebook', '');
     } else if (past && r.collected === false) {
-      body += '<p class="ticket-flag">Not collected.</p>';
       actions = btn('rebook', 'Rebook', '');
     } else if (past) {
-      body += '<p class="ticket-ok">Collected, unless you mark it.</p>';
-      actions = btn('missed', 'Mark not collected') + btn('view', 'View form');
+      note = 'Counts as collected unless you mark it.';
+      actions = btn('missed', 'Mark not collected');
     } else {
-      body += r.reminded ? '<p class="ticket-ok">Reminder text sent.</p>' : '';
-      actions = btn('rebook', 'Rebook') + btn('view', 'View form') + (r.reminded ? '' : btn('remind', 'Demo: day before', 'btn-demo'));
+      actions = btn('rebook', 'Rebook') + (r.reminded ? '' : btn('remind', 'Demo: day before', 'btn-demo'));
     }
   }
-  const cls = `ticket is-${r.status}${r.fresh ? ' is-new' : ''}`;
-  return `<article class="${cls}">
-    <div class="ticket-top"><span class="ticket-name">${title}${tags}</span><span class="ticket-code">${esc(r.code)}</span></div>
-    <p class="ticket-meta">${esc(r.mobile)}, ${esc(r.postcode)}</p>
-    ${body}
-    <div class="ticket-actions">${actions}</div>
-  </article>`;
+  return `<dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${note ? `<p class="callout">${note}</p>` : ''}
+    ${actions ? `<div class="actions">${actions}</div>` : ''}
+    ${r.answers ? sheet(r, false) : ''}`;
 }
 
 function dashboardView() {
@@ -433,37 +438,34 @@ function dashboardView() {
     .sort((a, b) => (closedBooking(b) ? 1 : 0) - (closedBooking(a) ? 1 : 0) || (a.session ? a.session.ts : 9e15) - (b.session ? b.session.ts : 9e15));
   const noreply = S.records.filter((r) => r.status === 'noreply').sort((a, b) => a.sentAt - b.sentAt);
   const closedCount = booked.filter(closedBooking).length;
-  const col = (key, title, desc, list, empty) => `<section class="col col-${key}">
-    <div class="col-head"><h2>${title}</h2><span class="n">${list.length}</span></div>
-    <p class="col-desc">${desc}</p>
-    <div class="stack">${list.length ? list.map(ticket).join('') : `<p class="empty">${empty}</p>`}</div>
+  const col = (key, title, list, empty) => `<section class="col">
+    <header class="col-head"><span class="dot dot-${key}"></span><h2>${title}</h2><span class="n">${list.length}</span></header>
+    <div class="rows">${list.length ? list.map(row).join('') : `<p class="empty">${empty}</p>`}</div>
   </section>`;
   return shell(`
-    <div class="page-head"><div><h1>Dashboard</h1><p>Everyone with a referral, by where they are.</p></div>
-      <a class="btn" href="#new">New referral</a></div>
-    ${closedCount ? `<div class="alert"><p><strong>${closedCount} ${closedCount === 1 ? 'person is' : 'people are'} booked at a centre that's closed that day.</strong> They're at the top of Booked.</p><a class="link-btn" href="#centres">See closures</a></div>` : ''}
+    <div class="page-head"><h1>Dashboard</h1><a class="btn" href="#new">New referral</a></div>
+    ${closedCount ? `<p class="notice"><span class="dot dot-noreply"></span>${closedCount} booking${closedCount === 1 ? ' is' : 's are'} on a day the centre is closed.</p>` : ''}
     <div class="board">
-      ${col('waiting', 'Waiting', 'Link sent, no form back yet. A reminder goes after 24 hours.', waiting, 'No one waiting.')}
-      ${col('booked', 'Booked', 'Form back and sent to the warehouse. Counts as collected unless you mark it.', booked, 'No bookings yet.')}
-      ${col('noreply', 'No reply', 'No form after 48 hours. No more texts go out, so give them a call.', noreply, 'No one to call.')}
+      ${col('waiting', 'Waiting', waiting, 'No one waiting')}
+      ${col('booked', 'Booked', booked, 'No bookings yet')}
+      ${col('noreply', 'No reply', noreply, 'No one to call')}
     </div>`);
 }
 
 function newView() {
   return shell(`
-    <div class="page-head"><div><h1>New referral</h1><p>Add the voucher, mobile and postcode. They get a text with a link to the form.</p></div></div>
+    <div class="page-head"><div><h1>New referral</h1><p>They get a text with a link to the form.</p></div></div>
     <form class="form-grid" data-form="referral" novalidate>
       <p class="form-error" data-errors hidden></p>
       <div class="field"><label for="code">Voucher code</label><input type="text" id="code" name="code" value="DEMO-0${S.nextCode}" autocomplete="off"></div>
-      <div class="field"><label for="mobile">Mobile number</label><input type="tel" id="mobile" name="mobile" value="07700 900${S.nextCode}" autocomplete="off"><span class="hint">The text with the form link goes here.</span></div>
-      <div class="field"><label for="postcode">Postcode</label><input type="text" id="postcode" name="postcode" value="DM0 4QR" autocomplete="off"><span class="hint">The form asks for it again, to check it's the right person.</span></div>
-      <label class="check"><input type="checkbox" name="delivery" data-toggle="address-box"><span><strong>Delivery</strong><br>Only if they can't get to a centre. The form won't offer collection.</span></label>
-      <div class="field reveal" id="address-box" hidden><label for="address">Delivery address</label><textarea id="address" name="address" rows="3"></textarea></div>
+      <div class="field"><label for="mobile">Mobile number</label><input type="tel" id="mobile" name="mobile" value="07700 900${S.nextCode}" autocomplete="off"></div>
+      <div class="field"><label for="postcode">Postcode</label><input type="text" id="postcode" name="postcode" value="DM0 4QR" autocomplete="off"><span class="hint">The form asks for it again as a check.</span></div>
+      <label class="check"><input type="checkbox" name="delivery" data-toggle="address-box"><span>Deliver it, they can't get to a centre</span></label>
+      <div class="field" id="address-box" hidden><label for="address">Delivery address</label><textarea id="address" name="address" rows="3"></textarea></div>
       <div class="form-actions">
         <button class="btn" type="submit">Send the form link</button>
         <button class="btn btn-quiet" type="button" data-action="fill-now">Fill in for them now</button>
       </div>
-      <p class="note">Use "Fill in for them now" if they have no phone or would rather talk you through it.</p>
     </form>`);
 }
 
@@ -474,24 +476,24 @@ function searchRows() {
   return `<div class="table-wrap"><table>
     <thead><tr><th>Name</th><th>Voucher</th><th>Mobile</th><th>Postcode</th><th>Status</th><th></th></tr></thead>
     <tbody>${list.map((r) => `<tr>
-      <td>${r.name ? esc(r.name) : '<span class="muted-name">Not given yet</span>'}</td><td>${esc(r.code)}</td><td>${esc(r.mobile)}</td><td>${esc(r.postcode)}</td>
-      <td><span class="status status-${r.status}">${statusName(r)}</span></td>
-      <td><button type="button" class="btn btn-small btn-quiet" data-action="open" data-id="${r.id}">Open</button></td></tr>`).join('')}</tbody>
+      <td>${r.name ? esc(r.name) : '<span class="note">No name yet</span>'}</td><td>${esc(r.code)}</td><td>${esc(r.mobile)}</td><td>${esc(r.postcode)}</td>
+      <td><span class="status"><span class="dot dot-${r.status}"></span>${statusName(r)}</span></td>
+      <td><button type="button" class="link-btn" data-action="open" data-id="${r.id}">Open</button></td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 function searchView() {
   return shell(`
-    <div class="page-head"><div><h1>Search</h1><p>Find someone by name, voucher code, mobile or postcode.</p></div></div>
-    <div class="field" style="max-width:520px;margin-bottom:18px"><label for="q">Search</label><input type="search" id="q" data-search value="${esc(S.search)}" placeholder="For example DEMO-0399 or Alex"></div>
+    <div class="page-head"><h1>Search</h1></div>
+    <div class="field" style="max-width:460px;margin-bottom:24px"><input type="search" id="q" data-search value="${esc(S.search)}" placeholder="Name, voucher, mobile or postcode" aria-label="Search"></div>
     <div id="results">${searchRows()}</div>`);
 }
 
 function centresView() {
-  const rows = S.centres.map((c) => `<tr><td><strong>${esc(c.name)}</strong><br>${esc(c.address)}</td>
+  const rows = S.centres.map((c) => `<tr><td>${esc(c.name)}<br><span class="note">${esc(c.address)}</span></td>
     <td>${c.hours.map((h) => `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][h.day]}, ${fmtTime(h.start)} to ${fmtTime(h.end)}`).join('<br>')}</td></tr>`).join('');
   const closures = S.closures.slice().sort((a, b) => a.date.localeCompare(b.date));
   return shell(`
-    <div class="page-head"><div><h1>Centres</h1><p>Weekly opening times, and days a centre is closed. The form only offers open sessions.</p></div></div>
+    <div class="page-head"><div><h1>Centres</h1><p>The form only offers sessions that are open.</p></div></div>
     <div class="split">
       <div class="table-wrap"><table><thead><tr><th>Centre</th><th>Open every week</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="panel">
@@ -503,7 +505,7 @@ function centresView() {
           <div class="field"><label for="cl-reason">Reason</label><input type="text" id="cl-reason" name="reason" placeholder="For example, a funeral"><span class="hint">Staff see this. Recipients don't.</span></div>
           <div class="form-actions"><button class="btn" type="submit">Add closure</button></div>
         </form>
-        <ul class="closure-list">${closures.map((c) => `<li><span><strong>${esc(centre(c.centreId).name)}</strong><br>${fmtDay(fromIso(c.date))}: ${esc(c.reason)}</span>
+        <ul class="closure-list">${closures.map((c) => `<li><span>${esc(centre(c.centreId).name)}<small>${fmtDay(fromIso(c.date))}, ${esc(c.reason.toLowerCase())}</small></span>
           <button type="button" class="link-btn" data-action="unclose" data-id="${c.id}">Remove</button></li>`).join('')}</ul>
       </div>
     </div>`);
@@ -527,22 +529,22 @@ function itemsView() {
   const max = top[0][1];
   const comments = S.records.filter((r) => r.answers && r.answers.comments).map((r) => ({ text: r.answers.comments, when: ago(r.sentAt) })).concat(PAST_COMMENTS);
   return shell(`
-    <div class="page-head"><div><h1>Items report</h1><p>How often each item is asked for, from ${forms} forms. Use it to plan what to stock up on.</p></div></div>
+    <div class="page-head"><div><h1>Items</h1><p>How often each item is asked for, from ${forms} forms.</p></div></div>
     <div class="split">
       <ol class="bars">${top.map(([k, n]) => `<li class="bar-row"><span>${esc(k)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.round((n / max) * 100)}%"></span></span><span class="bar-n">${n}</span></li>`).join('')}</ol>
-      <div><h2 style="margin-bottom:12px">What people wrote</h2>
+      <div><h2>What people wrote</h2>
         <ul class="quotes">${comments.map((c) => `<li>${esc(c.text)}<small>${esc(c.when)}</small></li>`).join('')}</ul></div>
     </div>`);
 }
 
 function list(arr) { return arr && arr.length ? arr.join(', ') : 'None'; }
-function sheet(r) {
+function sheet(r, withReferral = true) {
   const a = r.answers;
   const pack = FORM.pack.find((p) => p[0] === a.pack);
   const rows = [
-    ['sec', 'Referral'],
-    ['Code', r.code], ['Filled in by', r.filledBy], ['Name', a.name], ['Phone number', r.mobile],
-    ['Delivery or collection', r.delivery ? `Delivery: ${r.address}` : `Collection: ${sessionLabel(r.session)}`],
+    ...(withReferral ? [['sec', 'Referral'],
+      ['Code', r.code], ['Filled in by', r.filledBy], ['Name', a.name], ['Phone number', r.mobile],
+      ['Delivery or collection', r.delivery ? `Delivery: ${r.address}` : `Collection: ${sessionLabel(r.session)}`]] : []),
     ['sec', 'Pack'],
     ['Pack size', pack ? pack[2] : 'Not given'], ['Children', a.kids ? `Yes${a.book ? ', add a book' : ''}` : 'No'],
     ['Baby', a.baby.length ? `${list(a.baby)}${a.nappy ? `, nappies size ${a.nappy}` : ''}` : 'None'],
@@ -556,7 +558,7 @@ function sheet(r) {
   return `<table class="sheet"><tbody>${rows.map(([k, v]) => k === 'sec'
     ? `<tr class="sec"><td colspan="2">${esc(v)}</td></tr>`
     : `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
-    <p class="note" style="margin-top:12px">Toilet roll, soap and masks go in every pack.</p>`;
+    <p class="note" style="margin-top:14px">Toilet roll, soap and masks go in every pack.</p>`;
 }
 function emailSubject(e) {
   const r = rec(e.recId);
@@ -570,8 +572,8 @@ function warehouseView() {
     const r = rec(open.recId);
     const when = new Date(open.at);
     return shell(`
-      <div class="page-head"><div><h1>Warehouse email</h1><p>What the warehouse gets, ready to print.</p></div>
-        <button type="button" class="btn btn-quiet" data-action="mail-back">Back to all emails</button></div>
+      <div class="page-head"><h1>Warehouse email</h1>
+        <button type="button" class="btn btn-quiet" data-action="mail-back">All emails</button></div>
       <div class="email">
         <div class="email-head">
           <span><b>From</b> portal@example.org</span><span><b>To</b> warehouse@example.org</span>
@@ -584,9 +586,9 @@ function warehouseView() {
       </div>`);
   }
   return shell(`
-    <div class="page-head"><div><h1>Warehouse emails</h1><p>Each booking emails the warehouse: the form in the body, and as a PDF, so it prints either way. In this demo nothing is really sent.</p></div></div>
+    <div class="page-head"><div><h1>Warehouse</h1><p>Each booking emails the warehouse the form, in the body and as a PDF.</p></div></div>
     <div class="mail-list">${list2.map((e) => `<button type="button" class="mail-item" data-action="mail" data-id="${e.id}">
-      <span><strong>${esc(emailSubject(e))}</strong><br><small>To warehouse@example.org, with PDF</small></span><small>${ago(e.at)}</small></button>`).join('')}</div>`);
+      <span>${esc(emailSubject(e))}</span><small>${ago(e.at)}</small></button>`).join('')}</div>`);
 }
 
 function renderStaff() {
@@ -613,7 +615,7 @@ function openFillIn(r) {
   openModal(`Fill in for ${esc(r.code)}`, `You're on the phone with them. Their mobile is ${esc(r.mobile)}.`, packForm(r, 'staff'));
 }
 function openRecord(r) {
-  openModal(r.name ? esc(r.name) : esc(r.code), `${esc(r.code)}, ${statusName(r)}`, ticket(r) + (r.answers ? `<h3 style="margin:20px 0 10px">Their form</h3>${sheet(r)}` : ''));
+  openModal(esc(r.name || r.code), `<span class="dot dot-${r.status}"></span>${statusName(r)}`, detail(r));
 }
 function openRebook(r) {
   const options = bookable().filter((s) => !r.session || s.key !== r.session.key);
@@ -630,8 +632,8 @@ function openRebook(r) {
 function packForm(r, mode) {
   const phone = mode === 'phone';
   const id = (n) => `${mode}-${n}`;
-  const chips = (name, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>`;
-  const yesno = (name) => `<div class="chips">${['Yes', 'No'].map((v) => `<label class="chip"><input type="radio" name="${name}" value="${v}"><span>${v}</span></label>`).join('')}</div>`;
+  const chips = (name, opts) => `<div class="checks">${opts.map((o) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>`;
+  const yesno = (name) => `<div class="inline">${['Yes', 'No'].map((v) => `<label class="check"><input type="radio" name="${name}" value="${v}"><span>${v}</span></label>`).join('')}</div>`;
   const pet = (name, label) => `<div class="field"><label for="${id(name)}">${label}</label><select id="${id(name)}" name="${name}"><option value="">No, thanks</option>${FORM.pet.map((p) => `<option>${p}</option>`).join('')}</select></div>`;
   const sessions = r.delivery ? [] : bookable();
   return `<form class="pack" data-form="pack" data-id="${r.id}" data-mode="${mode}" novalidate>
@@ -639,7 +641,7 @@ function packForm(r, mode) {
     <div class="field"><label for="${id('name')}">${phone ? 'Your name' : 'Their name'}</label><input type="text" id="${id('name')}" name="name" autocomplete="${phone ? 'name' : 'off'}" value="${phone ? '' : esc(r.name)}">
       ${phone ? '<span class="hint">So the centre can find your parcel.</span>' : ''}</div>
     ${phone ? `<div class="field"><label for="${id('postcode')}">Your postcode</label><input type="text" id="${id('postcode')}" name="postcode" autocomplete="postal-code"><span class="hint">To check this form is yours.</span></div>` : ''}
-    <fieldset><legend>Who is the parcel for?</legend><div class="radios">${FORM.pack.map(([v, l]) => `<label class="radio"><input type="radio" name="pack" value="${v}"><span>${esc(l)}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>Who is the parcel for?</legend><div class="checks" style="grid-template-columns:1fr">${FORM.pack.map(([v, l]) => `<label class="check"><input type="radio" name="pack" value="${v}"><span>${esc(l)}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Children</legend>
       <label class="check"><input type="checkbox" name="kids" value="yes"><span>There are children at home</span></label>
       <label class="check"><input type="checkbox" name="book" value="yes"><span>Add a children's book</span></label></fieldset>
@@ -656,7 +658,7 @@ function packForm(r, mode) {
     <fieldset><legend>Pet food</legend>${pet('cat', 'Cat food')}${pet('dog', 'Dog food')}</fieldset>
     <fieldset><legend>Vouchers</legend>${chips('extras', FORM.extras)}</fieldset>
     ${r.delivery
-      ? `<p class="note note-warm">${phone ? "We'll deliver your parcel. We'll call you to arrange a time." : `Delivery to ${esc(r.address)}. Arrange a time on the call.`}</p>`
+      ? `<p class="note">${phone ? "We'll deliver your parcel. We'll call you to arrange a time." : `Delivery to ${esc(r.address)}. Arrange a time on the call.`}</p>`
       : `<div class="field"><label for="${id('session')}">${phone ? 'When can you collect?' : 'Collection'}</label><select id="${id('session')}" name="session"><option value="">Choose a day and place</option>${sessions.map((s) => `<option value="${s.key}">${esc(sessionLabel(s))}</option>`).join('')}</select>
         <span class="hint">Only days at least 24 hours away are shown. Come any time in the opening hours. It's several bags, so bring a trolley or backpack if you can.</span></div>`}
     <div class="field"><label for="${id('comments')}">${phone ? 'Anything else we should know?' : 'Comments'}</label><textarea id="${id('comments')}" name="comments"></textarea></div>
@@ -745,9 +747,10 @@ document.addEventListener('click', (e) => {
         sendText(r, nudgeText(r), true);
       } else {
         r.status = 'noreply';
-        toast(`48 hours with no form. ${r.code} has moved to No reply, for a call. No more texts go out.`);
+        toast(`${r.code} moved to No reply`);
       }
       r.fresh = true;
+      closeModal();
       renderStaff();
       refreshPhone();
       break;
