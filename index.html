@@ -3,9 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Demo coming soon</title>
+<title>Referral portal demo</title>
+<meta name="description" content="An Apex Insights demo of a foodbank referral portal. All data is made up. No texts or emails are sent.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<p>Apex Insights demo. Coming soon.</p>
+
+<div class="demo-bar" role="note">
+  <p><strong>Apex Insights demo.</strong> Every name, number and place here is made up. Nothing is saved, and no texts or emails are sent.</p>
+  <button type="button" class="link-btn" data-action="reset">Start again</button>
+</div>
+
+<div class="stage">
+  <section class="staff" aria-label="Staff portal">
+    <div id="staff-root"></div>
+  </section>
+
+  <aside class="phone-wrap" id="phone-wrap" aria-label="Recipient's phone">
+    <p class="phone-caption">The recipient's phone</p>
+    <div class="phone">
+      <div class="phone-screen" id="phone-root"></div>
+    </div>
+    <button type="button" class="phone-close" data-action="phone-close">Close phone</button>
+  </aside>
+</div>
+
+<button type="button" class="phone-fab" data-action="phone-open" aria-controls="phone-wrap">
+  Recipient's phone <span class="fab-badge" id="fab-badge" hidden></span>
+</button>
+
+<dialog id="modal" aria-labelledby="modal-title">
+  <div id="modal-root"></div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="app.js"></script>
 </body>
 </html>

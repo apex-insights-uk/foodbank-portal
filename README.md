@@ -3,4 +3,19 @@
 A clickable Apex Insights mock-up of a referral portal, published with GitHub Pages.
 
 - All data in this demo is fake.
-- It does not send real texts or emails, or store anything.
+- It does not send real texts or emails, or store anything. Reloading the page starts it again.
+- Phone numbers use Ofcom's drama ranges, and postcodes use a made-up `DM0` area.
+- The colours follow the foodbank's public website. The logo is a placeholder: replace `logo.svg`.
+
+## Files
+
+- `index.html`: the page.
+- `styles.css`: the look.
+- `app.js`: the fake data and everything you can click.
+
+## Try it
+
+1. Press **Sign in**.
+2. Go to **New referral** and press **Send the form link**.
+3. Tap the link in the text on the recipient's phone, fill in the form and send it.
+4. Back on the **Dashboard**, the booking is under **Booked**, and **Warehouse emails** has the email.
