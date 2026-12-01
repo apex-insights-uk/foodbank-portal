@@ -10,12 +10,20 @@ A clickable Apex Insights mock-up of a referral portal, published with GitHub Pa
 ## Files
 
 - `index.html`: the page.
-- `styles.css`: the look.
+- `styles.css`: the look, including the one-page print sheet.
 - `app.js`: the fake data and everything you can click.
 
 ## Try it
 
 1. Press **Sign in**.
-2. Go to **New referral** and press **Send the form link**.
+2. Press **New referral**, then **Send the form link**.
 3. Tap the link in the text on the recipient's phone, fill in the form and send it.
-4. Back on the **Dashboard**, the booking is under **Booked**, and **Warehouse emails** has the email.
+4. Back on the **Dashboard**, the booking is under **Booked**, and **Warehouse** has the one-page sheet. **Open the PDF** prints it.
+
+## Three dashboard designs
+
+The strip at the top switches between them, so they can be compared on the same data.
+
+- **Board**: three columns, Waiting, Booked and No reply.
+- **Today**: what needs you first, then collections grouped by day.
+- **Table**: one row per referral, with filter tabs.

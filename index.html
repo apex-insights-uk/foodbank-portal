@@ -8,12 +8,19 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&display=swap" rel="stylesheet">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <div class="demo-bar" role="note">
   <p>Apex Insights demo. All data is made up, and no texts or emails are sent.</p>
+  <div class="demo-switch" role="group" aria-label="Dashboard design">
+    <span>Dashboard design</span>
+    <button type="button" data-action="dash" data-dash="board">Board</button>
+    <button type="button" data-action="dash" data-dash="today">Today</button>
+    <button type="button" data-action="dash" data-dash="table">Table</button>
+  </div>
   <button type="button" class="link-btn" data-action="reset">Start again</button>
 </div>
 

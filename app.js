@@ -9,7 +9,9 @@ const CALL_NUMBER = '01632 960123';
 const NO_REPLY = `Don't reply to this number. Call ${CALL_NUMBER}.`;
 const HOUR = 36e5;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const FORM = {
   pack: [
@@ -61,6 +63,8 @@ const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); retur
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtDay = (d) => `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+const fmtLongDay = (d) => `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+const fmtClock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 function fmtTime(t) {
   const [h, m] = t.split(':').map(Number);
   if (h === 12 && m === 0) return '12 noon';
@@ -77,9 +81,9 @@ function at(dateIso, time) {
 function ago(ts) {
   const h = Math.round((Date.now() - ts) / HOUR);
   if (h < 1) return 'just now';
-  if (h < 36) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
   const d = Math.round(h / 24);
-  return `${d} days ago`;
+  return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 const centre = (id) => S.centres.find((c) => c.id === id);
 const rec = (id) => S.records.find((r) => r.id === id);
@@ -128,6 +132,12 @@ function findSession(centreId, fromDays, step = 1) {
   }
   return null;
 }
+function loadPref(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+}
+function savePref(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* private window, fine */ }
+}
 
 /* ---------- seed data ---------- */
 
@@ -150,6 +160,8 @@ function seed() {
   const now = Date.now();
   S = {
     user: null,
+    dash: loadPref('dash', 'board'),
+    tableFilter: 'all',
     centres: [
       { id: 'c1', name: 'Riverside Hall', address: '4 Riverside Road', hours: [{ day: 1, start: '10:00', end: '12:00' }, { day: 4, start: '13:00', end: '15:00' }] },
       { id: 'c2', name: 'Mill Lane Church', address: 'Mill Lane', hours: [{ day: 2, start: '10:00', end: '12:00' }, { day: 5, start: '10:00', end: '12:00' }] },
@@ -171,7 +183,7 @@ function seed() {
   const alex = record({ code: 'DEMO-0399', mobile: '07700 900399', postcode: 'DM0 3AA', status: 'booked', sentAt: now - 30 * HOUR, name: 'Alex M.', filledBy: 'Online form',
     session: findSession('c1', 2), answers: answers({ name: 'Alex M.', pack: 'couple', toiletries: ['Shampoo', 'Toothpaste'], household: ['Washing-up liquid'], drink: ['Tea', 'Coffee'] }) });
   const jamie = record({ code: 'DEMO-0397', mobile: '07700 900397', postcode: 'DM0 5BB', status: 'booked', sentAt: now - 40 * HOUR, name: 'Jamie R.', filledBy: 'Online form',
-    session: closedSession, answers: answers({ name: 'Jamie R.', pack: 'small', kids: true, book: true, diet: ['Halal'], sanitary: ['Pads'] }) });
+    session: closedSession, answers: answers({ name: 'Jamie R.', pack: 'small', kids: true, book: true, diet: ['Halal'], sanitary: ['Pads'], baby: ['Nappies', 'Wipes'], nappy: '4', household: ['Washing-up liquid', 'Soap powder'], toiletries: ['Shampoo', 'Toothpaste', 'Toothbrushes'], dog: 'Dry', comments: 'Two of the kids are under 5.' }) });
   const chris = record({ code: 'DEMO-0396', mobile: '07700 900396', postcode: 'DM0 2CD', status: 'booked', delivery: true, address: '8 Example Court, DM0 2CD', sentAt: now - 20 * HOUR, name: 'Chris D.', filledBy: 'Jo (phone call)',
     answers: answers({ name: 'Chris D.', pack: 'kettle', comments: 'Lives alone, no cooker at the moment.' }) });
   const sam = record({ code: 'DEMO-0394', mobile: '07700 900394', postcode: 'DM0 6EF', status: 'booked', sentAt: now - 4 * 24 * HOUR, name: 'Sam T.', filledBy: 'Online form',
@@ -186,8 +198,7 @@ function seed() {
     record({ code: 'DEMO-0398', mobile: '07700 900398', postcode: 'DM0 1JK', status: 'noreply', sentAt: now - 50 * HOUR, nudged: true }),
     record({ code: 'DEMO-0392', mobile: '07700 900392', postcode: 'DM0 9LM', status: 'noreply', sentAt: now - 74 * HOUR, nudged: true }),
   );
-  [alex, jamie, chris, sam].forEach((r) => { r.linkUsed = true; });
-  robin.linkUsed = true;
+  [alex, jamie, chris, sam, robin].forEach((r) => { r.linkUsed = true; });
   S.emails.push(
     { id: uid(), recId: sam.id, at: sam.sentAt + 2 * HOUR, label: 'New' },
     { id: uid(), recId: jamie.id, at: jamie.sentAt + 3 * HOUR, label: 'New' },
@@ -314,8 +325,9 @@ function addReferral(form, fillNow) {
   const r = record({ code, mobile: v('mobile') || 'No mobile', postcode: v('postcode').toUpperCase(), delivery, address: delivery ? v('address') : '', onPhone: !fillNow, fresh: true });
   S.records.unshift(r);
   S.nextCode += 1;
+  closeModal();
   if (!fillNow) sendText(r, linkText(r), true);
-  navigate('#dashboard');
+  if (route() !== 'dashboard') navigate('#dashboard'); else renderStaff();
   refreshPhone();
   if (fillNow) openFillIn(r);
 }
@@ -339,9 +351,30 @@ function updateBadge() {
 
 /* ---------- staff views ---------- */
 
-const STATUS_NAMES = { waiting: 'Waiting', check: 'Waiting: check postcode', booked: 'Booked', noreply: 'No reply' };
+const STATUS_NAMES = { waiting: 'Waiting', check: 'Waiting', booked: 'Booked', noreply: 'No reply' };
 const statusName = (r) => STATUS_NAMES[r.status];
 const route = () => (location.hash.replace('#', '') || 'dashboard');
+const closedBooking = (r) => r.status === 'booked' && r.session && r.session.ts > Date.now() && isClosed(r.session.centreId, r.session.date);
+
+/* What staff must do, if anything. */
+function flagOf(r) {
+  if (r.status === 'check') return 'Check postcode';
+  if (r.status === 'noreply') return 'Call';
+  if (closedBooking(r)) return 'Centre closed';
+  if (r.status === 'booked' && r.session && r.session.ts < Date.now() && r.collected === false) return 'Not collected';
+  return '';
+}
+function whereShort(r) {
+  if (r.delivery) return r.status === 'booked' ? 'Delivery' : 'Delivery, form not back';
+  if (r.session) return `${fmtDay(fromIso(r.session.date))}, ${centre(r.session.centreId).name}`;
+  return 'Not booked yet';
+}
+function subline(r) {
+  if (r.status === 'waiting') return `Link sent ${ago(r.sentAt)}${r.nudged ? ', reminded' : ''}`;
+  if (r.status === 'noreply') return `Link sent ${ago(r.sentAt)}, no form back`;
+  const past = r.session && r.session.ts < Date.now() && r.collected !== false;
+  return whereShort(r) + (past ? ', collected' : '');
+}
 
 function loginView() {
   return `<div class="login"><form class="login-box" data-form="login">
@@ -355,148 +388,148 @@ function loginView() {
   </form></div>`;
 }
 
-const closedBooking = (r) => r.status === 'booked' && r.session && r.session.ts > Date.now() && isClosed(r.session.centreId, r.session.date);
-
 function shell(inner) {
   const now = route();
-  const link = (id, label) => `<a href="#${id}" ${now === id ? 'aria-current="page"' : ''}>${label}</a>`;
+  const link = (id, label, alias) => `<a href="#${id}" ${now === id || now === alias ? 'aria-current="page"' : ''}>${label}</a>`;
   return `<div class="app">
     <header class="top">
-      <div class="brand"><img src="logo.svg" alt="" width="28" height="28"><span>Referral portal</span></div>
+      <a class="brand" href="#dashboard"><img src="logo.svg" alt="" width="26" height="26"><span>Referral portal</span></a>
       <nav class="nav" aria-label="Portal">
-        ${link('dashboard', 'Dashboard')}${link('new', 'New referral')}${link('search', 'Search')}${link('centres', 'Centres')}${link('items', 'Items')}${link('warehouse', 'Warehouse')}
+        ${link('dashboard', 'Dashboard')}${link('referrals', 'Referrals', 'search')}${link('centres', 'Centres')}${link('items', 'Items')}${link('warehouse', 'Warehouse')}
       </nav>
-      <div class="who"><span>${esc(S.user)}</span><button type="button" class="link-btn" data-action="logout">Sign out</button></div>
+      <div class="top-right">
+        <button type="button" class="btn btn-small" data-action="new">New referral</button>
+        <span class="who">${esc(S.user)}</span>
+        <button type="button" class="link-btn" data-action="logout">Sign out</button>
+      </div>
     </header>
     <main class="main">${inner}</main>
   </div>`;
 }
 
-/* One short line and an optional flag for each person. */
-function summary(r) {
-  const short = (s) => `${fmtDay(fromIso(s.date))}, ${centre(s.centreId).name}`;
-  if (r.status === 'waiting') return { sub: `Link sent ${ago(r.sentAt)}${r.nudged ? ', reminded' : ''}` };
-  if (r.status === 'check') return { sub: r.session ? short(r.session) : 'Delivery', flag: 'Check postcode' };
-  if (r.status === 'noreply') return { sub: `Link sent ${ago(r.sentAt)}`, flag: 'Call' };
-  if (r.delivery) return { sub: 'Delivery' };
-  const past = r.session.ts < Date.now();
-  if (closedBooking(r)) return { sub: short(r.session), flag: 'Centre closed' };
-  if (past && r.collected === false) return { sub: short(r.session), flag: 'Not collected' };
-  return { sub: short(r.session) + (past ? ', collected' : '') };
-}
-
-function row(r) {
-  const s = summary(r);
+function row(r, sub) {
+  const flag = flagOf(r);
   return `<button type="button" class="row${r.fresh ? ' is-new' : ''}" data-action="open" data-id="${r.id}">
-    <span class="row-main"><span class="row-name">${esc(r.name || r.code)}</span><span class="row-sub">${esc(s.sub)}</span></span>
-    <span class="row-side">${s.flag ? `<span class="flag">${s.flag}</span>` : ''}${r.name ? `<span class="row-code">${esc(r.code)}</span>` : ''}</span>
+    <span class="row-main"><span class="row-name">${esc(r.name || r.code)}</span><span class="row-sub">${esc(sub || subline(r))}</span></span>
+    <span class="row-side">${flag ? `<span class="flag">${flag}</span>` : ''}${r.name ? `<span class="row-code">${esc(r.code)}</span>` : ''}</span>
   </button>`;
 }
+const rowsOf = (list) => `<div class="rows">${list.map((r) => row(r)).join('')}</div>`;
 
-function detail(r) {
-  const btn = (action, label, kind = 'btn-quiet') => `<button type="button" class="btn btn-small ${kind}" data-action="${action}" data-id="${r.id}">${label}</button>`;
-  const facts = [
-    ['Voucher', r.code], ['Mobile', r.mobile], ['Postcode', r.postcode],
-    r.delivery ? ['Delivery', r.address] : ['Collection', r.session ? sessionLabel(r.session) : 'Not booked yet'],
-    ['Filled in by', r.filledBy || 'Not yet'], ['Link sent', ago(r.sentAt) + (r.nudged ? ', reminder sent' : '')],
+function groups() {
+  const waiting = S.records.filter((r) => r.status === 'waiting' || r.status === 'check')
+    .sort((a, b) => (b.status === 'check') - (a.status === 'check') || b.sentAt - a.sentAt);
+  const booked = S.records.filter((r) => r.status === 'booked')
+    .sort((a, b) => !!closedBooking(b) - !!closedBooking(a) || (a.session ? a.session.ts : 9e15) - (b.session ? b.session.ts : 9e15));
+  const noreply = S.records.filter((r) => r.status === 'noreply').sort((a, b) => a.sentAt - b.sentAt);
+  return { waiting, booked, noreply };
+}
+
+/* Design A: three columns by status. */
+function boardView() {
+  const g = groups();
+  const col = (key, title, list, empty) => `<section class="col">
+    <header class="col-head"><span class="dot dot-${key}"></span><h2>${title}</h2><span class="n">${list.length}</span></header>
+    ${list.length ? rowsOf(list) : `<p class="empty">${empty}</p>`}
+  </section>`;
+  return `<div class="board">
+    ${col('waiting', 'Waiting', g.waiting, 'No one waiting')}
+    ${col('booked', 'Booked', g.booked, 'No bookings yet')}
+    ${col('noreply', 'No reply', g.noreply, 'No one to call')}
+  </div>`;
+}
+
+/* Design B: what needs doing, then the week as it happens. */
+function todayView() {
+  const now = Date.now();
+  const order = { 'Check postcode': 0, 'Centre closed': 1, 'Not collected': 2, 'Call': 3 };
+  const needs = S.records.filter(flagOf).sort((a, b) => order[flagOf(a)] - order[flagOf(b)] || a.sentAt - b.sentAt);
+  const upcoming = S.records.filter((r) => r.status === 'booked' && r.session && r.session.ts >= now && !closedBooking(r)).sort((a, b) => a.session.ts - b.session.ts);
+  const deliveries = S.records.filter((r) => r.status === 'booked' && r.delivery);
+  const waiting = S.records.filter((r) => r.status === 'waiting').sort((a, b) => b.sentAt - a.sentAt);
+  const recent = S.records.filter((r) => r.status === 'booked' && r.session && r.session.ts < now && r.collected !== false).sort((a, b) => b.session.ts - a.session.ts);
+  const days = [];
+  upcoming.forEach((r) => {
+    let d = days.find((x) => x.date === r.session.date);
+    if (!d) { d = { date: r.session.date, list: [] }; days.push(d); }
+    d.list.push(r);
+  });
+  const section = (title, count, body) => `<section class="agenda-section"><header class="col-head"><h2>${title}</h2><span class="n">${count}</span></header>${body}</section>`;
+  const timed = (r) => row(r, `${centre(r.session.centreId).name}, ${fmtTime(r.session.start)} to ${fmtTime(r.session.end)}`);
+  return `<div class="agenda">
+    <div class="agenda-col">
+      ${section('Needs you', needs.length, needs.length ? rowsOf(needs) : '<p class="empty">Nothing needs you right now.</p>')}
+      ${waiting.length ? section('Waiting for a form', waiting.length, rowsOf(waiting)) : ''}
+    </div>
+    <div class="agenda-col">
+      ${section('Collections', upcoming.length, days.length ? days.map((d) => `<h3 class="day">${fmtDay(fromIso(d.date))}</h3><div class="rows">${d.list.map(timed).join('')}</div>`).join('') : '<p class="empty">No collections booked.</p>')}
+      ${deliveries.length ? section('Deliveries to arrange', deliveries.length, rowsOf(deliveries)) : ''}
+      ${recent.length ? section('Collected', recent.length, rowsOf(recent)) : ''}
+    </div>
+  </div>`;
+}
+
+/* Design C: one table with filter tabs. */
+function tableRows(list, empty) {
+  if (!list.length) return `<p class="empty">${empty}</p>`;
+  return `<div class="table-wrap"><table class="list">
+    <thead><tr><th>Name</th><th>Voucher</th><th>Status</th><th>Collection</th><th>Link sent</th></tr></thead>
+    <tbody>${list.map((r) => {
+      const flag = flagOf(r);
+      return `<tr data-action="open" data-id="${r.id}" tabindex="0" class="${r.fresh ? 'is-new' : ''}">
+        <td>${r.name ? esc(r.name) : '<span class="note">No name yet</span>'}</td>
+        <td class="num">${esc(r.code)}</td>
+        <td><span class="status"><span class="dot dot-${r.status}"></span>${statusName(r)}</span>${flag ? `<span class="flag">${flag}</span>` : ''}</td>
+        <td>${esc(whereShort(r))}</td>
+        <td>${ago(r.sentAt)}${r.nudged ? ', reminded' : ''}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+function tableView() {
+  const order = { check: 0, noreply: 1, waiting: 2, booked: 3 };
+  const all = S.records.slice().sort((a, b) => order[a.status] - order[b.status] || b.sentAt - a.sentAt);
+  const filters = [
+    ['all', 'All', all],
+    ['needs', 'Needs action', all.filter(flagOf)],
+    ['waiting', 'Waiting', all.filter((r) => r.status === 'waiting' || r.status === 'check')],
+    ['booked', 'Booked', all.filter((r) => r.status === 'booked')],
+    ['noreply', 'No reply', all.filter((r) => r.status === 'noreply')],
   ];
-  let note = '';
-  let actions = '';
-  if (r.status === 'waiting') {
-    actions = btn('fill', 'Fill in for them', '') + btn('time', r.nudged ? 'Demo: 48 hours pass' : 'Demo: 24 hours pass', 'btn-demo');
-  } else if (r.status === 'check') {
-    note = `The postcode on the form (${esc(r.answers.postcode)}) doesn't match the referral (${esc(r.postcode)}). It hasn't gone to the warehouse yet.`;
-    actions = btn('approve', 'Checked, send to warehouse', '');
-  } else if (r.status === 'noreply') {
-    note = 'No form after 48 hours, so no more texts go out. Give them a call.';
-    actions = btn('fill', 'Fill in for them', '') + btn('resend', 'Send link again');
-  } else if (!r.delivery) {
-    const past = r.session.ts < Date.now();
-    const closed = closedBooking(r);
-    if (closed) {
-      note = `${esc(centre(r.session.centreId).name)} is closed that day (${esc(closed.reason.toLowerCase())}). Rebook them.`;
-      actions = btn('rebook', 'Rebook', '');
-    } else if (past && r.collected === false) {
-      actions = btn('rebook', 'Rebook', '');
-    } else if (past) {
-      note = 'Counts as collected unless you mark it.';
-      actions = btn('missed', 'Mark not collected');
-    } else {
-      actions = btn('rebook', 'Rebook') + (r.reminded ? '' : btn('remind', 'Demo: day before', 'btn-demo'));
-    }
-  }
-  return `<dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    ${note ? `<p class="callout">${note}</p>` : ''}
-    ${actions ? `<div class="actions">${actions}</div>` : ''}
-    ${r.answers ? sheet(r, false) : ''}`;
+  const current = filters.find((f) => f[0] === S.tableFilter) || filters[0];
+  return `<div class="tabs" role="tablist">${filters.map(([k, label, list]) =>
+    `<button type="button" role="tab" aria-selected="${k === current[0]}" data-action="filter" data-filter="${k}">${label}<span class="n">${list.length}</span></button>`).join('')}</div>
+    ${tableRows(current[2], 'No one here.')}`;
 }
 
 function dashboardView() {
-  const waiting = S.records.filter((r) => r.status === 'waiting' || r.status === 'check')
-    .sort((a, b) => (a.status === 'check' ? -1 : 0) - (b.status === 'check' ? -1 : 0) || b.sentAt - a.sentAt);
-  const booked = S.records.filter((r) => r.status === 'booked')
-    .sort((a, b) => (closedBooking(b) ? 1 : 0) - (closedBooking(a) ? 1 : 0) || (a.session ? a.session.ts : 9e15) - (b.session ? b.session.ts : 9e15));
-  const noreply = S.records.filter((r) => r.status === 'noreply').sort((a, b) => a.sentAt - b.sentAt);
-  const closedCount = booked.filter(closedBooking).length;
-  const col = (key, title, list, empty) => `<section class="col">
-    <header class="col-head"><span class="dot dot-${key}"></span><h2>${title}</h2><span class="n">${list.length}</span></header>
-    <div class="rows">${list.length ? list.map(row).join('') : `<p class="empty">${empty}</p>`}</div>
-  </section>`;
-  return shell(`
-    <div class="page-head"><h1>Dashboard</h1><a class="btn" href="#new">New referral</a></div>
-    ${closedCount ? `<p class="notice"><span class="dot dot-noreply"></span>${closedCount} booking${closedCount === 1 ? ' is' : 's are'} on a day the centre is closed.</p>` : ''}
-    <div class="board">
-      ${col('waiting', 'Waiting', waiting, 'No one waiting')}
-      ${col('booked', 'Booked', booked, 'No bookings yet')}
-      ${col('noreply', 'No reply', noreply, 'No one to call')}
-    </div>`);
+  const g = groups();
+  const sub = S.dash === 'today'
+    ? fmtLongDay(new Date())
+    : `${g.waiting.length} waiting, ${g.booked.length} booked, ${g.noreply.length} to call.`;
+  const views = { board: boardView, today: todayView, table: tableView };
+  return shell(`<div class="page-head"><div><h1>Dashboard</h1><p>${sub}</p></div></div>${(views[S.dash] || boardView)()}`);
 }
 
-function newView() {
-  return shell(`
-    <div class="page-head"><div><h1>New referral</h1><p>They get a text with a link to the form.</p></div></div>
-    <form class="form-grid" data-form="referral" novalidate>
-      <p class="form-error" data-errors hidden></p>
-      <div class="field"><label for="code">Voucher code</label><input type="text" id="code" name="code" value="DEMO-0${S.nextCode}" autocomplete="off"></div>
-      <div class="field"><label for="mobile">Mobile number</label><input type="tel" id="mobile" name="mobile" value="07700 900${S.nextCode}" autocomplete="off"></div>
-      <div class="field"><label for="postcode">Postcode</label><input type="text" id="postcode" name="postcode" value="DM0 4QR" autocomplete="off"><span class="hint">The form asks for it again as a check.</span></div>
-      <label class="check"><input type="checkbox" name="delivery" data-toggle="address-box"><span>Deliver it, they can't get to a centre</span></label>
-      <div class="field" id="address-box" hidden><label for="address">Delivery address</label><textarea id="address" name="address" rows="3"></textarea></div>
-      <div class="form-actions">
-        <button class="btn" type="submit">Send the form link</button>
-        <button class="btn btn-quiet" type="button" data-action="fill-now">Fill in for them now</button>
-      </div>
-    </form>`);
-}
-
-function searchRows() {
+function referralsView() {
   const q = S.search.toLowerCase().replace(/\s+/g, '');
-  const list = S.records.filter((r) => !q || [r.name, r.code, r.mobile, r.postcode].join('|').toLowerCase().replace(/\s+/g, '').includes(q));
-  if (!list.length) return `<p class="empty">No one matches "${esc(S.search)}". Check the spelling, or add a new referral.</p>`;
-  return `<div class="table-wrap"><table>
-    <thead><tr><th>Name</th><th>Voucher</th><th>Mobile</th><th>Postcode</th><th>Status</th><th></th></tr></thead>
-    <tbody>${list.map((r) => `<tr>
-      <td>${r.name ? esc(r.name) : '<span class="note">No name yet</span>'}</td><td>${esc(r.code)}</td><td>${esc(r.mobile)}</td><td>${esc(r.postcode)}</td>
-      <td><span class="status"><span class="dot dot-${r.status}"></span>${statusName(r)}</span></td>
-      <td><button type="button" class="link-btn" data-action="open" data-id="${r.id}">Open</button></td></tr>`).join('')}</tbody>
-  </table></div>`;
-}
-function searchView() {
+  const list = S.records.filter((r) => !q || [r.name, r.code, r.mobile, r.postcode].join('|').toLowerCase().replace(/\s+/g, '').includes(q))
+    .sort((a, b) => b.sentAt - a.sentAt);
   return shell(`
-    <div class="page-head"><h1>Search</h1></div>
-    <div class="field" style="max-width:460px;margin-bottom:24px"><input type="search" id="q" data-search value="${esc(S.search)}" placeholder="Name, voucher, mobile or postcode" aria-label="Search"></div>
-    <div id="results">${searchRows()}</div>`);
+    <div class="page-head"><div><h1>Referrals</h1><p>Everyone who has been referred.</p></div></div>
+    <div class="field search-field"><input type="search" id="q" data-search value="${esc(S.search)}" placeholder="Name, voucher, mobile or postcode" aria-label="Search"></div>
+    <div id="results">${tableRows(list, `No one matches "${esc(S.search)}".`)}</div>`);
 }
 
 function centresView() {
   const rows = S.centres.map((c) => `<tr><td>${esc(c.name)}<br><span class="note">${esc(c.address)}</span></td>
-    <td>${c.hours.map((h) => `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][h.day]}, ${fmtTime(h.start)} to ${fmtTime(h.end)}`).join('<br>')}</td></tr>`).join('');
+    <td>${c.hours.map((h) => `${DAY_NAMES[h.day]}, ${fmtTime(h.start)} to ${fmtTime(h.end)}`).join('<br>')}</td></tr>`).join('');
   const closures = S.closures.slice().sort((a, b) => a.date.localeCompare(b.date));
   return shell(`
     <div class="page-head"><div><h1>Centres</h1><p>The form only offers sessions that are open.</p></div></div>
     <div class="split">
       <div class="table-wrap"><table><thead><tr><th>Centre</th><th>Open every week</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="panel">
+      <div>
         <h2>Close a centre for a day</h2>
         <form class="form-grid" data-form="closure" novalidate>
           <p class="form-error" data-errors hidden></p>
@@ -537,28 +570,48 @@ function itemsView() {
     </div>`);
 }
 
-function list(arr) { return arr && arr.length ? arr.join(', ') : 'None'; }
-function sheet(r, withReferral = true) {
+/* The parcel answers as label and value pairs. With all=false, only what was asked for. */
+function answerRows(r, all) {
   const a = r.answers;
   const pack = FORM.pack.find((p) => p[0] === a.pack);
+  const join = (arr) => arr.filter(Boolean).join(', ');
   const rows = [
-    ...(withReferral ? [['sec', 'Referral'],
-      ['Code', r.code], ['Filled in by', r.filledBy], ['Name', a.name], ['Phone number', r.mobile],
-      ['Delivery or collection', r.delivery ? `Delivery: ${r.address}` : `Collection: ${sessionLabel(r.session)}`]] : []),
-    ['sec', 'Pack'],
-    ['Pack size', pack ? pack[2] : 'Not given'], ['Children', a.kids ? `Yes${a.book ? ', add a book' : ''}` : 'No'],
-    ['Baby', a.baby.length ? `${list(a.baby)}${a.nappy ? `, nappies size ${a.nappy}` : ''}` : 'None'],
-    ['Dietary', list(a.diet.concat(a.dietOther ? [a.dietOther] : []))], ['Allergies', list(a.allergy.concat(a.allergyOther ? [a.allergyOther] : []))],
-    ['Past best before OK', a.bbd || 'Not given'], ['Tea or coffee', list(a.drink)], ['Sugar', a.sugar || 'Not given'],
-    ['sec', 'Extras, if we have them'],
-    ['Toiletries', list(a.toiletries)], ['Period and continence', list(a.sanitary)], ['Household (no bleach)', list(a.household)],
-    ['Pet food', [a.cat ? `Cat: ${a.cat}` : '', a.dog ? `Dog: ${a.dog}` : ''].filter(Boolean).join(', ') || 'None'],
-    ['Vouchers', list(a.extras)], ['Comments', a.comments || 'None'],
+    ['Pack', pack ? pack[2] : '', 'Not given'],
+    ['Children', a.kids ? `Yes${a.book ? ', add a book' : ''}` : '', 'No'],
+    ['Baby', join(a.baby.map((b) => (b === 'Nappies' && a.nappy ? `Nappies (size ${a.nappy})` : b))), 'None'],
+    ['Diet', join(a.diet.concat([a.dietOther])), 'None'],
+    ['Allergies', join(a.allergy.concat([a.allergyOther])), 'None'],
+    ['Past best before', a.bbd === 'Yes' ? 'OK' : a.bbd === 'No' ? 'No' : '', 'Not answered'],
+    ['Tea or coffee', join(a.drink), 'None'],
+    ['Sugar', a.sugar, 'Not answered'],
+    ['Toiletries', join(a.toiletries), 'None'],
+    ['Period and continence', join(a.sanitary), 'None'],
+    ['Household, no bleach', join(a.household), 'None'],
+    ['Pet food', join([a.cat ? `Cat, ${a.cat.toLowerCase()}` : '', a.dog ? `Dog, ${a.dog.toLowerCase()}` : '']), 'None'],
+    ['Vouchers', join(a.extras), 'None'],
   ];
-  return `<table class="sheet"><tbody>${rows.map(([k, v]) => k === 'sec'
-    ? `<tr class="sec"><td colspan="2">${esc(v)}</td></tr>`
-    : `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
-    <p class="note" style="margin-top:14px">Toilet roll, soap and masks go in every pack.</p>`;
+  return all ? rows.map(([k, v, blank]) => [k, v || blank]) : rows.filter(([, v]) => v).map(([k, v]) => [k, v]);
+}
+
+/* The one-page sheet the warehouse prints. */
+function printSheet(r, email) {
+  const a = r.answers;
+  const sent = new Date(email.at);
+  const when = r.delivery
+    ? `<strong>Delivery</strong>${esc(r.address)}`
+    : `<strong>Collection</strong>${esc(fmtDay(fromIso(r.session.date)))}, ${fmtTime(r.session.start)} to ${fmtTime(r.session.end)}<br>${esc(centre(r.session.centreId).name)}, ${esc(centre(r.session.centreId).address)}`;
+  return `<article class="sheet">
+    <header class="sheet-head">
+      <div><p class="sheet-code">${esc(r.code)}</p><h2>${esc(a.name)}</h2><p>${esc(r.mobile)}, ${esc(r.postcode)}</p></div>
+      <p class="sheet-when">${when}</p>
+    </header>
+    <dl class="sheet-grid">${answerRows(r, true).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <p class="sheet-comments"><span>Comments</span>${a.comments ? esc(a.comments) : 'None'}</p>
+    <footer class="sheet-foot">
+      <p>Toilet roll, soap and masks go in every pack. Filled in by ${esc(r.filledBy)}, ${fmtDay(sent)} ${fmtClock(sent)}.</p>
+      <p class="sheet-blanks"><span>Packed by<i></i></span><span>Delivery attempt 1<i></i></span><span>Delivery attempt 2<i></i></span></p>
+    </footer>
+  </article>`;
 }
 function emailSubject(e) {
   const r = rec(e.recId);
@@ -566,40 +619,42 @@ function emailSubject(e) {
   return `${e.label === 'Rebooked' ? 'Rebooked: ' : ''}Parcel ${r.code}, ${where}`;
 }
 function warehouseView() {
-  const list2 = S.emails.slice().sort((a, b) => b.at - a.at);
+  const emails = S.emails.slice().sort((a, b) => b.at - a.at);
   const open = S.emails.find((e) => e.id === S.openEmail);
   if (open) {
     const r = rec(open.recId);
     const when = new Date(open.at);
     return shell(`
       <div class="page-head"><h1>Warehouse email</h1>
-        <button type="button" class="btn btn-quiet" data-action="mail-back">All emails</button></div>
-      <div class="email">
-        <div class="email-head">
-          <span><b>From</b> portal@example.org</span><span><b>To</b> warehouse@example.org</span>
-          <span><b>Sent</b> ${fmtDay(when)}, ${pad(when.getHours())}:${pad(when.getMinutes())}</span>
-          <span><b>Subject</b> ${esc(emailSubject(open))}</span>
-        </div>
-        <div class="email-body">${sheet(r)}
-          <button type="button" class="attach no-print" data-action="print"><span class="pdf">PDF</span>parcel-${esc(r.code)}.pdf</button>
-        </div>
-      </div>`);
+        <div class="actions"><button type="button" class="btn btn-quiet" data-action="print">Open the PDF</button><button type="button" class="btn btn-quiet" data-action="mail-back">All emails</button></div></div>
+      <div class="email-head">
+        <span><b>To</b> warehouse@example.org</span>
+        <span><b>Sent</b> ${fmtDay(when)}, ${fmtClock(when)}</span>
+        <span><b>Subject</b> ${esc(emailSubject(open))}</span>
+        <span><b>Attached</b> parcel-${esc(r.code)}.pdf, the sheet below on one page</span>
+      </div>
+      ${printSheet(r, open)}`);
   }
   return shell(`
-    <div class="page-head"><div><h1>Warehouse</h1><p>Each booking emails the warehouse the form, in the body and as a PDF.</p></div></div>
-    <div class="mail-list">${list2.map((e) => `<button type="button" class="mail-item" data-action="mail" data-id="${e.id}">
+    <div class="page-head"><div><h1>Warehouse</h1><p>Each booking emails the warehouse a one-page sheet, in the body and as a PDF.</p></div></div>
+    <div class="mail-list">${emails.map((e) => `<button type="button" class="mail-item" data-action="mail" data-id="${e.id}">
       <span>${esc(emailSubject(e))}</span><small>${ago(e.at)}</small></button>`).join('')}</div>`);
 }
 
+function syncSwitch() {
+  document.querySelectorAll('[data-action="dash"]').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.dash === S.dash); });
+}
 function renderStaff() {
   const root = $('#staff-root');
   if (!S.user) { root.innerHTML = loginView(); return; }
-  const views = { dashboard: dashboardView, new: newView, search: searchView, centres: centresView, items: itemsView, warehouse: warehouseView };
-  root.innerHTML = (views[route()] || dashboardView)();
-  S.records.forEach((r) => { r.fresh = false; });
+  const views = { dashboard: dashboardView, referrals: referralsView, search: referralsView, centres: centresView, items: itemsView, warehouse: warehouseView };
+  const r = route();
+  root.innerHTML = (views[r] || dashboardView)();
+  S.records.forEach((x) => { x.fresh = false; });
+  if (r === 'new') openNew();
 }
 
-/* ---------- modal ---------- */
+/* ---------- side panel ---------- */
 
 function openModal(title, sub, body) {
   $('#modal-root').innerHTML = `<div class="modal-head"><div><h2 id="modal-title">${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>
@@ -611,18 +666,77 @@ function openModal(title, sub, body) {
 }
 function closeModal() { const d = $('#modal'); if (d.open) d.close(); }
 
+function referralForm() {
+  return `<form class="form-grid" data-form="referral" novalidate>
+    <p class="form-error" data-errors hidden></p>
+    <div class="field"><label for="code">Voucher code</label><input type="text" id="code" name="code" value="DEMO-0${S.nextCode}" autocomplete="off"></div>
+    <div class="field"><label for="mobile">Mobile</label><input type="tel" id="mobile" name="mobile" value="07700 900${S.nextCode}" autocomplete="off"></div>
+    <div class="field"><label for="postcode">Postcode</label><input type="text" id="postcode" name="postcode" value="DM0 4QR" autocomplete="off"><span class="hint">The form asks for it again as a check.</span></div>
+    <label class="check"><input type="checkbox" name="delivery" data-toggle="address-box"><span>Deliver it, they can't get to a centre</span></label>
+    <div class="field" id="address-box" hidden><label for="address">Delivery address</label><textarea id="address" name="address" rows="2"></textarea></div>
+    <div class="form-actions">
+      <button class="btn" type="submit">Send the form link</button>
+      <button class="btn btn-quiet" type="button" data-action="fill-now">Fill in for them now</button>
+    </div>
+  </form>`;
+}
+function openNew() {
+  openModal('New referral', 'They get a text with a link to the form.', referralForm());
+  const code = $('#modal #code');
+  if (code) code.focus();
+}
 function openFillIn(r) {
-  openModal(`Fill in for ${esc(r.code)}`, `You're on the phone with them. Their mobile is ${esc(r.mobile)}.`, packForm(r, 'staff'));
+  openModal(`Fill in for ${esc(r.code)}`, `On the phone with them. Mobile ${esc(r.mobile)}.`, packForm(r, 'staff'));
+}
+function detail(r) {
+  const btn = (action, label, kind = 'btn-quiet') => `<button type="button" class="btn btn-small ${kind}" data-action="${action}" data-id="${r.id}">${label}</button>`;
+  const facts = [
+    ['Voucher', r.code], ['Mobile', r.mobile], ['Postcode', r.postcode],
+    r.delivery ? ['Delivery', r.address] : ['Collection', r.session ? sessionLabel(r.session) : 'Not booked yet'],
+    ['Link sent', ago(r.sentAt) + (r.nudged ? ', reminder sent' : '')],
+    ['Filled in by', r.filledBy || 'Not yet'],
+  ];
+  let note = '';
+  let actions = '';
+  if (r.status === 'waiting') {
+    actions = btn('fill', 'Fill in for them', '') + btn('time', r.nudged ? 'Demo: 48 hours pass' : 'Demo: 24 hours pass', 'btn-demo');
+  } else if (r.status === 'check') {
+    note = `The postcode on the form (${esc(r.answers.postcode)}) doesn't match the referral (${esc(r.postcode)}). It hasn't gone to the warehouse yet.`;
+    actions = btn('approve', 'Checked, send to warehouse', '');
+  } else if (r.status === 'noreply') {
+    note = 'No form after 48 hours, so no more texts go out. Give them a call.';
+    actions = btn('fill', 'Fill in for them', '') + btn('resend', 'Send link again');
+  } else if (!r.delivery) {
+    const past = r.session.ts < Date.now();
+    const closed = closedBooking(r);
+    if (closed) {
+      note = `${esc(centre(r.session.centreId).name)} is closed that day (${esc(closed.reason.toLowerCase())}). Rebook them.`;
+      actions = btn('rebook', 'Rebook', '');
+    } else if (past && r.collected === false) {
+      actions = btn('rebook', 'Rebook', '');
+    } else if (past) {
+      note = 'Counts as collected unless you mark it.';
+      actions = btn('missed', 'Mark not collected');
+    } else {
+      actions = btn('rebook', 'Rebook') + (r.reminded ? '' : btn('remind', 'Demo: day before', 'btn-demo'));
+    }
+  }
+  const parcel = r.answers ? answerRows(r, false) : [];
+  return `<dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${note ? `<p class="callout">${note}</p>` : ''}
+    ${actions ? `<div class="actions">${actions}</div>` : ''}
+    ${r.answers ? `<h3 class="section-title">Parcel</h3><dl class="facts">${parcel.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      ${r.answers.comments ? `<p class="quote">${esc(r.answers.comments)}</p>` : ''}` : ''}`;
 }
 function openRecord(r) {
-  openModal(esc(r.name || r.code), `<span class="dot dot-${r.status}"></span>${statusName(r)}`, detail(r));
+  openModal(esc(r.name || r.code), `<span class="dot dot-${r.status}"></span>${statusName(r)}${flagOf(r) ? `, ${flagOf(r).toLowerCase()}` : ''}`, detail(r));
 }
 function openRebook(r) {
   const options = bookable().filter((s) => !r.session || s.key !== r.session.key);
-  openModal(`Rebook ${esc(r.name || r.code)}`, r.session ? `Now: ${esc(sessionLabel(r.session))}` : '', `
+  openModal(`Rebook ${esc(r.name || r.code)}`, r.session ? `Now ${esc(sessionLabel(r.session))}` : '', `
     <form class="form-grid" data-form="rebook" data-id="${r.id}">
       <div class="field"><label for="rb">New day and place</label><select id="rb" name="session">${options.map((s) => `<option value="${s.key}">${esc(sessionLabel(s))}</option>`).join('')}</select>
-      <span class="hint">They get a new booking text, and the warehouse gets an updated email.</span></div>
+      <span class="hint">They get a new booking text, and the warehouse gets an updated sheet.</span></div>
       <div class="form-actions"><button class="btn" type="submit">Rebook</button></div>
     </form>`);
 }
@@ -632,7 +746,7 @@ function openRebook(r) {
 function packForm(r, mode) {
   const phone = mode === 'phone';
   const id = (n) => `${mode}-${n}`;
-  const chips = (name, opts) => `<div class="checks">${opts.map((o) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>`;
+  const checks = (name, opts) => `<div class="checks">${opts.map((o) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</div>`;
   const yesno = (name) => `<div class="inline">${['Yes', 'No'].map((v) => `<label class="check"><input type="radio" name="${name}" value="${v}"><span>${v}</span></label>`).join('')}</div>`;
   const pet = (name, label) => `<div class="field"><label for="${id(name)}">${label}</label><select id="${id(name)}" name="${name}"><option value="">No, thanks</option>${FORM.pet.map((p) => `<option>${p}</option>`).join('')}</select></div>`;
   const sessions = r.delivery ? [] : bookable();
@@ -641,22 +755,22 @@ function packForm(r, mode) {
     <div class="field"><label for="${id('name')}">${phone ? 'Your name' : 'Their name'}</label><input type="text" id="${id('name')}" name="name" autocomplete="${phone ? 'name' : 'off'}" value="${phone ? '' : esc(r.name)}">
       ${phone ? '<span class="hint">So the centre can find your parcel.</span>' : ''}</div>
     ${phone ? `<div class="field"><label for="${id('postcode')}">Your postcode</label><input type="text" id="${id('postcode')}" name="postcode" autocomplete="postal-code"><span class="hint">To check this form is yours.</span></div>` : ''}
-    <fieldset><legend>Who is the parcel for?</legend><div class="checks" style="grid-template-columns:1fr">${FORM.pack.map(([v, l]) => `<label class="check"><input type="radio" name="pack" value="${v}"><span>${esc(l)}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>Who is the parcel for?</legend><div class="checks one-col">${FORM.pack.map(([v, l]) => `<label class="check"><input type="radio" name="pack" value="${v}"><span>${esc(l)}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Children</legend>
       <label class="check"><input type="checkbox" name="kids" value="yes"><span>There are children at home</span></label>
       <label class="check"><input type="checkbox" name="book" value="yes"><span>Add a children's book</span></label></fieldset>
-    <fieldset><legend>Baby items</legend>${chips('baby', FORM.baby)}
+    <fieldset><legend>Baby items</legend>${checks('baby', FORM.baby)}
       <div class="field"><label for="${id('nappy')}">Nappy size</label><select id="${id('nappy')}" name="nappy"><option value="">Not needed</option>${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option>${n}</option>`).join('')}</select></div></fieldset>
-    <fieldset><legend>Diet</legend>${chips('diet', FORM.diet)}<input type="text" name="dietOther" placeholder="Anything else" aria-label="Other diet"></fieldset>
-    <fieldset><legend>Allergies</legend>${chips('allergy', FORM.allergy)}<input type="text" name="allergyOther" placeholder="Any other allergy" aria-label="Other allergy"></fieldset>
+    <fieldset><legend>Diet</legend>${checks('diet', FORM.diet)}<input type="text" name="dietOther" placeholder="Anything else" aria-label="Other diet"></fieldset>
+    <fieldset><legend>Allergies</legend>${checks('allergy', FORM.allergy)}<input type="text" name="allergyOther" placeholder="Any other allergy" aria-label="Other allergy"></fieldset>
     <fieldset><legend>Food past its best before date</legend><p class="legend-hint">It's still safe to eat. Is that OK?</p>${yesno('bbd')}</fieldset>
-    <fieldset><legend>Tea or coffee</legend>${chips('drink', FORM.drink)}<p class="legend-hint">Sugar?</p>${yesno('sugar')}</fieldset>
+    <fieldset><legend>Tea or coffee</legend>${checks('drink', FORM.drink)}<p class="legend-hint">Sugar?</p>${yesno('sugar')}</fieldset>
     <p class="note">Toilet roll and soap go in every parcel. We add the items below if we have them.</p>
-    <fieldset><legend>Toiletries</legend>${chips('toiletries', FORM.toiletries)}</fieldset>
-    <fieldset><legend>Period and continence products</legend>${chips('sanitary', FORM.sanitary)}</fieldset>
-    <fieldset><legend>Household</legend>${chips('household', FORM.household)}</fieldset>
+    <fieldset><legend>Toiletries</legend>${checks('toiletries', FORM.toiletries)}</fieldset>
+    <fieldset><legend>Period and continence products</legend>${checks('sanitary', FORM.sanitary)}</fieldset>
+    <fieldset><legend>Household</legend>${checks('household', FORM.household)}</fieldset>
     <fieldset><legend>Pet food</legend>${pet('cat', 'Cat food')}${pet('dog', 'Dog food')}</fieldset>
-    <fieldset><legend>Vouchers</legend>${chips('extras', FORM.extras)}</fieldset>
+    <fieldset><legend>Vouchers</legend>${checks('extras', FORM.extras)}</fieldset>
     ${r.delivery
       ? `<p class="note">${phone ? "We'll deliver your parcel. We'll call you to arrange a time." : `Delivery to ${esc(r.address)}. Arrange a time on the call.`}</p>`
       : `<div class="field"><label for="${id('session')}">${phone ? 'When can you collect?' : 'Collection'}</label><select id="${id('session')}" name="session"><option value="">Choose a day and place</option>${sessions.map((s) => `<option value="${s.key}">${esc(sessionLabel(s))}</option>`).join('')}</select>
@@ -673,8 +787,7 @@ function phoneVisible() {
   return window.matchMedia('(min-width: 1181px)').matches || $('#phone-wrap').classList.contains('is-open');
 }
 function statusBar() {
-  const d = new Date();
-  return `<div class="status-bar"><span>${pad(d.getHours())}:${pad(d.getMinutes())}</span><span>5G</span></div>`;
+  return `<div class="status-bar"><span>${fmtClock(new Date())}</span><span>5G</span></div>`;
 }
 function renderPhone() {
   const p = S.phone;
@@ -683,13 +796,13 @@ function renderPhone() {
     const msgs = p.messages.map((m) => {
       const t = new Date(m.at);
       const body = m.link ? esc(m.body).replace(esc(linkUrl(rec(m.link))), `<a href="#" data-action="open-link" data-id="${m.link}">${esc(linkUrl(rec(m.link)))}</a>`) : esc(m.body);
-      const html = `<div class="bubble${m.fresh ? ' is-new' : ''}">${body}</div><span class="bubble-time">${pad(t.getHours())}:${pad(t.getMinutes())}</span>`;
+      const html = `<div class="bubble${m.fresh ? ' is-new' : ''}">${body}</div><span class="bubble-time">${fmtClock(t)}</span>`;
       m.fresh = false;
       return html;
     }).join('');
     root.innerHTML = `${statusBar()}
-      <div class="msg-head"><div class="msg-avatar" aria-hidden="true">P</div><p><strong>Parcel booking</strong></p><small>Text message</small></div>
-      <div class="thread" id="thread">${msgs || '<p class="thread-empty">No texts yet. On the staff side, add a new referral and the text arrives here.</p>'}</div>
+      <div class="msg-head"><div class="msg-avatar" aria-hidden="true">P</div><p>Parcel booking</p><small>Text message</small></div>
+      <div class="thread" id="thread">${msgs || '<p class="thread-empty">No texts yet. Add a new referral on the staff side and the text arrives here.</p>'}</div>
       <p class="no-reply-bar">This sender can't receive replies.</p>`;
     const th = $('#thread');
     th.scrollTop = th.scrollHeight;
@@ -728,19 +841,30 @@ document.addEventListener('click', (e) => {
       history.pushState(null, '', location.pathname);
       renderStaff();
       renderPhone();
-      toast('Demo reset.');
+      syncSwitch();
+      toast('Demo reset');
       break;
+    case 'dash':
+      S.dash = el.dataset.dash;
+      savePref('dash', S.dash);
+      syncSwitch();
+      if (S.user && route() === 'dashboard') renderStaff();
+      break;
+    case 'filter':
+      S.tableFilter = el.dataset.filter;
+      renderStaff();
+      break;
+    case 'new': openNew(); break;
     case 'logout':
       S.user = null;
+      closeModal();
       renderStaff();
       break;
     case 'fill': closeModal(); openFillIn(r); break;
     case 'open': openRecord(r); break;
-    case 'view': openRecord(r); break;
     case 'modal-close': closeModal(); break;
     case 'rebook': openRebook(r); break;
     case 'time':
-      e.preventDefault();
       r.sentAt -= 24 * HOUR;
       if (!r.nudged) {
         r.nudged = true;
@@ -772,7 +896,7 @@ document.addEventListener('click', (e) => {
       r.fresh = true;
       closeModal();
       renderStaff();
-      toast(`${r.name || r.code} marked as not collected.`);
+      toast(`${r.name || r.code} marked as not collected`);
       break;
     case 'remind':
       r.reminded = true;
@@ -784,7 +908,7 @@ document.addEventListener('click', (e) => {
     case 'unclose':
       S.closures = S.closures.filter((c) => c.id !== el.dataset.id);
       renderStaff();
-      toast('Closure removed. That day is open for booking again.');
+      toast('Closure removed');
       break;
     case 'fill-now':
       addReferral(el.closest('form'), true);
@@ -816,6 +940,13 @@ document.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-action]')) {
+    e.preventDefault();
+    e.target.click();
+  }
+});
+
 document.addEventListener('submit', (e) => {
   const f = e.target;
   const kind = f.dataset.form;
@@ -837,7 +968,7 @@ document.addEventListener('submit', (e) => {
     book(r, 'Rebooked');
     renderStaff();
     refreshPhone();
-    toast(`${r.name || r.code} rebooked for ${sessionLabel(r.session)}.`);
+    toast(`${r.name || r.code} rebooked`);
   } else if (kind === 'closure') {
     const fd = new FormData(f);
     const date = String(fd.get('date') || '');
@@ -851,14 +982,16 @@ document.addEventListener('submit', (e) => {
     S.closures.push({ id: uid(), centreId: String(fd.get('centre')), date, reason });
     const hit = S.records.filter((r) => closedBooking(r) && r.session.date === date && r.session.centreId === fd.get('centre')).length;
     renderStaff();
-    toast(hit ? `Closure added. ${hit} booking${hit === 1 ? ' needs' : 's need'} moving: see the dashboard.` : 'Closure added. No one was booked that day.');
+    toast(hit ? `Closure added. ${hit} booking${hit === 1 ? '' : 's'} to move` : 'Closure added');
   }
 });
 
 document.addEventListener('input', (e) => {
   if (e.target.matches('[data-search]')) {
     S.search = e.target.value;
-    $('#results').innerHTML = searchRows();
+    const q = S.search.toLowerCase().replace(/\s+/g, '');
+    const list = S.records.filter((r) => !q || [r.name, r.code, r.mobile, r.postcode].join('|').toLowerCase().replace(/\s+/g, '').includes(q)).sort((a, b) => b.sentAt - a.sentAt);
+    $('#results').innerHTML = tableRows(list, `No one matches "${esc(S.search)}".`);
   }
 });
 document.addEventListener('change', (e) => {
@@ -876,3 +1009,4 @@ window.addEventListener('hashchange', () => {
 seed();
 renderStaff();
 renderPhone();
+syncSwitch();
